@@ -1,3 +1,5 @@
+from django.contrib.auth import get_user_model
+from django.db import transaction
 from rest_framework import serializers
 
 from .models import (
@@ -198,3 +200,41 @@ class AuditLogSerializer(serializers.ModelSerializer):
             "timestamp",
         ]
         read_only_fields = ["id", "timestamp"]
+
+class RegistrationSerializer(serializers.Serializer):
+    first_name = serializers.CharField(max_length=50)
+    last_name = serializers.CharField(max_length=50)
+    email = serializers.EmailField()
+    phone = serializers.CharField(max_length=15)
+    password = serializers.CharField(write_only=True, min_length=8, trim_whitespace=False)
+
+    def validate_phone(self, value):
+        cleaned = value.strip()
+        digits = cleaned.lstrip("+")
+        if not digits.isdigit() or len(digits) < 7 or len(cleaned) > 15:
+            raise serializers.ValidationError("Enter a valid phone number between 7 and 15 characters.")
+        if User.objects.filter(phone=cleaned).exists():
+            raise serializers.ValidationError("This phone number is already registered.")
+        return cleaned
+
+    def validate_email(self, value):
+        value = value.strip().lower()
+        if User.objects.filter(email__iexact=value).exists():
+            raise serializers.ValidationError("This email already has a CollabDocs profile.")
+        AuthUser = get_user_model()
+        if AuthUser.objects.filter(username__iexact=value).exists() or AuthUser.objects.filter(email__iexact=value).exists():
+            raise serializers.ValidationError("An account with this email already exists.")
+        return value
+
+    def create(self, validated_data):
+        AuthUser = get_user_model()
+        password = validated_data.pop("password")
+        email = validated_data["email"]
+        with transaction.atomic():
+            auth_user = AuthUser.objects.create_user(
+                username=email, email=email, password=password,
+                first_name=validated_data["first_name"],
+                last_name=validated_data["last_name"],
+            )
+            profile = User.objects.create(auth_user=auth_user, **validated_data)
+        return profile

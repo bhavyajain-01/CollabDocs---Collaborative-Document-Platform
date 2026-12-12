@@ -8,6 +8,7 @@ from .views import (
     TagViewSet,
     UserViewSet,
     WorkspaceViewSet,
+    register, login_check, me,
 )
 
 router = DefaultRouter()
@@ -19,5 +20,8 @@ router.register(r"tags", TagViewSet, basename="tag")
 router.register(r"audit-logs", AuditLogViewSet, basename="auditlog")
 
 urlpatterns = [
+    path("auth/register/", register, name="register"),
+    path("auth/login/", login_check, name="login-check"),
+    path("auth/me/", me, name="me"),
     path("", include(router.urls)),
 ]

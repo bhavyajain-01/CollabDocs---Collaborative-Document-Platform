@@ -6,12 +6,8 @@ class RequestLoggingMiddleware:
         self.get_response = get_response
 
     def __call__(self, request):
-        start_time = time.perf_counter()
+        started = time.perf_counter()
         response = self.get_response(request)
-        elapsed_ms = (time.perf_counter() - start_time) * 1000
-
-        print(
-            f"{request.method} {request.path} -> {response.status_code} "
-            f"({elapsed_ms:.2f} ms)"
-        )
+        elapsed_ms = (time.perf_counter() - started) * 1000
+        print(f"{request.method} {request.path} -> {response.status_code} ({elapsed_ms:.2f} ms)")
         return response

@@ -1,9 +1,17 @@
 import uuid
+from django.conf import settings
 from django.db import models
 
 
 class User(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    auth_user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        related_name="collabdocs_profile",
+        null=True,
+        blank=True,
+    )
     first_name = models.CharField(max_length=50)
     last_name = models.CharField(max_length=50)
     email = models.CharField(max_length=254, unique=True)
