@@ -1,133 +1,98 @@
-# CollabDocs — Collaborative Document Platform API
+# CollabDocs — Collaborative Document Management API
 
-An API-only backend for **CollabDocs**, a collaborative document platform (similar to Notion or Google Docs) built with **Django**, **Django REST Framework (DRF)**, and **PostgreSQL**. Users can create workspaces, invite collaborators with role-based permissions, write and auto-version documents, leave threaded comments, manage tags, and track system activity through automated audit logs.
+Django REST Framework backend for workspaces, collaborative documents, versions, threaded comments, tags and audit logs. The API is intended to be exercised with Postman; there is no frontend.
 
----
+## Implemented features
+- UUID-based profile, workspace, membership, document, version, comment, tag and audit-log models.
+- Workspace member roles: `admin`, `editor`, `viewer`.
+- Email-based registration linked to Django's authentication account.
+- Basic authentication for protected API calls.
+- Workspace creation adds its owner as an admin in the same transaction.
+- Document create/update generates a version in a transaction.
+- `post_save` signal creates document audit entries.
+- Threaded comments, document tags, search/filtering, statistics and request logging middleware.
 
-## Features
+> Important: this repository is a development submission starter. Before production deployment, complete and independently verify workspace-level authorization on every endpoint, configure a production database and secret, and run the full test suite.
 
-* **Workspace & Role Management:** Create workspaces with automatic admin assignment for the creator and unique membership constraints per user (`UniqueConstraint` on `workspace` and `user`).
-* **Transactional Document Versioning:** Every document creation or update automatically generates a sequential `DocumentVersion` (`versions.count() + 1`) inside a single `transaction.atomic()` block.
-* **Threaded Comments:** Supports top-level comments and nested replies via a self-referential foreign key.
-* **Tagging & Query Optimization:** Many-to-many tagging system paired with `select_related`, `Q` object OR-filtering, lookup filters (`__gte`, `__lte`, `__in`, `__icontains`), `values_list()`, and `annotate()`/`aggregate()` analytics endpoints.
-* **Automated Audit Logging:** A `post_save` Django signal on `Document` records creation and update actions into `AuditLog` within the same atomic transaction.
-* **Custom Request Logging Middleware:** Logs HTTP method, endpoint path, response status code, and execution time (in ms) for every incoming request.
+## Requirements
+- Python 3.10+ (use the version supported by your course environment)
+- pip
 
----
-
-## Tech Stack
-
-* **Backend:** Python 3.x, Django, Django REST Framework
-* **Database:** PostgreSQL
-* **Environment Management:** `python-dotenv` / `django-environ`
-* **API Testing:** Postman
-
----
-
-## Prerequisites
-
-* Python 3.10+
-* PostgreSQL 14+
-* `pip` and `venv`
-
----
-
-## Setup & Installation
-
-### 1. Clone the Repository
-```bash
-git clone <your-repository-url>
-cd collabdocs
-2. Create and Activate a Virtual Environment
-Windows (PowerShell / CMD):
-
-Bash
+## Windows setup (PowerShell)
+```powershell
 python -m venv venv
-venv\Scripts\activate
-macOS / Linux:
+.\venv\Scripts\python.exe -m pip install -r requirements.txt
+Copy-Item .env.example .env
+.\venv\Scripts\python.exe manage.py makemigrations collabdocs
+.\venv\Scripts\python.exe manage.py migrate
+.\venv\Scripts\python.exe manage.py runserver
+```
 
-Bash
-python3 -m venv venv
-source venv/bin/activate
-3. Install Dependencies
-Bash
-pip install -r requirements.txt
-4. Configure Environment Variables
-Copy the example environment file and update it with your local PostgreSQL credentials:
+If the repository already contains migration files, run `migrate` rather than creating duplicate migrations. The supplied project uses SQLite by default so it can be run locally without PostgreSQL. To use PostgreSQL, set `DB_ENGINE=postgres` and complete the DB variables in `.env`. Never commit `.env`, real credentials, or a populated local database.
 
-Bash
-cp .env.example .env
-Ensure your .env file includes:
+## API base URL
+`http://127.0.0.1:8000/api/`
 
-Code snippet
-SECRET_KEY=your-django-secret-key
-DEBUG=True
-DB_NAME=collabdocs_db
-DB_USER=postgres
-DB_PASSWORD=your_db_password
-DB_HOST=localhost
-DB_PORT=5432
-5. Create the PostgreSQL Database
-Log into PostgreSQL and create the database matching your DB_NAME:
+## Authentication flow
+1. `POST /api/auth/register/` with `first_name`, `last_name`, `email`, `phone`, `password`.
+2. `POST /api/auth/login/` with email and password to validate credentials.
+3. For protected requests, select **Basic Auth** in Postman. Username is the registered email; password is the password used at registration.
+4. `GET /api/auth/me/` returns the authenticated account's CollabDocs profile.
 
-SQL
-CREATE DATABASE collabdocs_db;
-Database Migrations
-Apply all database migrations from scratch:
+## Main endpoints
+- Users: `/api/users/`
+- Workspaces: `/api/workspaces/`, `/api/workspaces/{id}/members/`, `/api/workspaces/{id}/summary/`
+- Documents: `/api/documents/`, `/api/documents/{id}/versions/`, `/api/documents/{id}/stats/`, `/api/documents/{id}/tags/`
+- Comments: `/api/comments/`
+- Tags: `/api/tags/`
+- Audit logs: `/api/audit-logs/`
+- Auth: `/api/auth/register/`, `/api/auth/login/`, `/api/auth/me/`
 
-Bash
-python manage.py makemigrations
-python manage.py migrate
-(Optional) Create a superuser for Django Admin access:
+## Example requests
+Registration:
+```json
+{
+  "first_name": "Asha",
+  "last_name": "Kumar",
+  "email": "asha@example.com",
+  "phone": "+919876543210",
+  "password": "ChangeThis123!"
+}
+```
+Workspace creation (authenticated):
+```json
+{ "name": "Engineering", "owner": "<profile-uuid>" }
+```
+Document creation (authenticated):
+```json
+{
+  "title": "Project Notes",
+  "content": "Initial content",
+  "workspace": "<workspace-uuid>",
+  "created_by": "<profile-uuid>",
+  "status": "draft"
+}
+```
 
-Bash
-python manage.py createsuperuser
-Running the Server
-Start the Django development server:
+## Tests and migration checks
+```powershell
+.\venv\Scripts\python.exe manage.py check
+.\venv\Scripts\python.exe manage.py test
+.\venv\Scripts\python.exe manage.py showmigrations
+```
 
-Bash
-python manage.py runserver
-The API will be available at http://127.0.0.1:8000/. Every request will print method, path, status code, and latency (ms) in your terminal via the custom request logging middleware.
+The Postman collection in the repository root provides starter requests. Update the UUID variables after creating your own records. Confirm each request against your local database before submission.
 
-API Endpoints Overview
-The project includes 17 endpoints organized across 6 resource groups:
+## Workspace authorization
 
-Users: User creation, retrieval, and profile management
+The API now applies workspace-role checks to workspace, document, comment and tag object access:
+- **Viewer**: read access only.
+- **Editor**: read and content-write access (documents/comments/tags associated with accessible workspaces).
+- **Admin**: editor access plus workspace membership management and workspace settings.
+- Django staff/superuser accounts bypass workspace role checks for administration.
 
-Workspaces: Workspace CRUD, member invitations (returns 409 Conflict on duplicate members), and workspace statistics (@action)
+Non-staff API accounts must be registered through `/api/auth/register/` so their Django login is linked to a CollabDocs profile. Use the registered email as the HTTP Basic Auth username.
 
-Documents: Document CRUD, version history retrieval (@action), document summary/analytics (@action), and multi-criteria filtering (Q objects + field lookups)
+## Important verification note
 
-Comments: Top-level comments and nested threaded replies
-
-Tags: Tag creation and document-tag assignments
-
-Audit Logs: Read-only tracking of document created and updated events
-
-Postman Collection
-A complete Postman collection (*.json) covering all 17 endpoints—organized into folders (Users, Workspaces, Documents, Comments, Tags, Audit Logs) with sample POST and PUT request bodies—is committed to the root of this repository.
-
-Open Postman and click Import.
-
-Select the .json collection file from the repository root.
-
-Set your base URL variable (e.g., http://127.0.0.1:8000) and run the requests.
-
-Demo Video
-Walkthrough & Demo (Loom / Google Drive): [Insert Demo Video Link Here]
-
-The demo covers:
-
-Complete atomic transaction execution and rollback on failure.
-
-Custom middleware request/response logs in the console.
-
-Aggregation endpoint (stats / summary) output.
-
-Automated AuditLog creation triggered by post_save signal upon document update.
-
-
----
-
-Replace the repository URL placeholder and paste your Loom/Google Drive link under **Demo Video** once recorded. Let me know if you also want `.env.example` generated to match your `settings.py` variable names!
-
+The source was syntax-compiled and the Postman JSON was parsed successfully during packaging. The automated Django test suite could not be executed in this packaging environment because the Python dependencies could not be downloaded. Run `python manage.py check` and `python manage.py test` locally before treating this as a verified release. Review and run the 17 Postman requests with your own environment variables. Do not deploy with `DEBUG=True` or the example secret key.
